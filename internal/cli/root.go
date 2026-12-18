@@ -68,7 +68,7 @@ func (a *app) buildRoot() *cobra.Command {
 		Long:          "coop — run your saved scripts, presets, and workflows.\n\nRun with no arguments to open the interactive TUI.",
 		Version:       Version,
 		SilenceUsage:  true,
-		SilenceErrors: false,
+		SilenceErrors: true, // main prints the returned error
 		Args:          cobra.NoArgs,
 		// Bare `coop` opens the TUI.
 		RunE: func(cmd *cobra.Command, args []string) error {
