@@ -2,9 +2,11 @@ package runner
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -53,8 +55,13 @@ scripts:
     command: "exit 3"
 `))
 	r, _ := newTestRunner(t, cfg)
-	if err := r.RunScript("boom", ""); err == nil {
+	err := r.RunScript("boom", "")
+	if err == nil {
 		t.Fatal("expected non-zero exit to surface as error")
+	}
+	var ee *exec.ExitError
+	if !errors.As(err, &ee) || ee.ExitCode() != 3 {
+		t.Fatalf("error should wrap the child's *exec.ExitError (code 3), got: %v", err)
 	}
 }
 
