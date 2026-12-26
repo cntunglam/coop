@@ -176,9 +176,16 @@ func (u *UI) globalKeys(ev *tcell.EventKey) *tcell.EventKey {
 	if front, _ := u.pages.GetFrontPage(); front != "main" {
 		return ev // a modal/log view is up; let it handle keys
 	}
-	// While typing a command, let every key reach the input field (so 'q', 'e',
-	// etc. are typed, not treated as shortcuts). Esc/Enter are handled there.
+	// While typing a command, let keys reach the input field (so 'q', 'e', etc.
+	// are typed, not treated as shortcuts). Enter is the exception: submit here
+	// so it always runs the command, even while the autocomplete drop-down is
+	// open (tview's InputField would otherwise consume Enter to accept the
+	// highlighted completion). Tab and the arrow keys still select completions.
 	if u.app.GetFocus() == u.consoleInput {
+		if ev.Key() == tcell.KeyEnter {
+			u.onCommandDone(tcell.KeyEnter)
+			return nil
+		}
 		return ev
 	}
 	switch ev.Key() {
@@ -243,6 +250,7 @@ func (u *UI) onCommandDone(key tcell.Key) {
 	case tcell.KeyEnter:
 		line := strings.TrimSpace(u.consoleInput.GetText())
 		u.consoleInput.SetText("")
+		u.consoleInput.Autocomplete() // drop any open completion drop-down
 		if line != "" {
 			u.executeCommand(line)
 		}

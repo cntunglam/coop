@@ -743,3 +743,128 @@ func TestNKeyBlockedOnLiteral(t *testing.T) {
 		}
 	})
 }
+
+// TestEnterSubmitsWithAutocompleteOpen verifies that Enter in the command box
+// always runs the typed command, even while the autocomplete drop-down is up.
+func TestEnterSubmitsWithAutocompleteOpen(t *testing.T) {
+	u := testUI(t, "scripts:\n  hello:\n    command: echo hi\n")
+	screen := tcell.NewSimulationScreen("")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	u.app.SetScreen(screen)
+	go u.refreshLoop()
+	go func() { _ = u.app.Run() }()
+	defer u.app.Stop()
+	time.Sleep(200 * time.Millisecond)
+
+	// 'e' focuses the command input; type "list" so completions are offered.
+	u.app.QueueEvent(tcell.NewEventKey(tcell.KeyRune, 'e', tcell.ModNone))
+	waitFor(t, 3*time.Second, func() bool {
+		ok := make(chan bool, 1)
+		u.app.QueueUpdateDraw(func() { ok <- u.app.GetFocus() == u.consoleInput })
+		select {
+		case v := <-ok:
+			return v
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+	for _, r := range "list" {
+		u.app.QueueEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+	}
+	waitFor(t, 3*time.Second, func() bool {
+		ok := make(chan bool, 1)
+		u.app.QueueUpdateDraw(func() { ok <- u.consoleInput.GetText() == "list" })
+		select {
+		case v := <-ok:
+			return v
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+
+	// A single Enter must execute `list`, not merely accept the completion.
+	u.app.QueueEvent(tcell.NewEventKey(tcell.KeyEnter, 0, tcell.ModNone))
+	ran := false
+	waitFor(t, 3*time.Second, func() bool {
+		got := make(chan string, 1)
+		u.app.QueueUpdateDraw(func() { got <- u.consoleLog.GetText(true) })
+		select {
+		case log := <-got:
+			ran = strings.Contains(log, "scripts / workflows:")
+			return ran
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+	if !ran {
+		t.Fatal("first Enter did not execute the command while autocomplete was open")
+	}
+}
+
+// TestTabAcceptsCompletionWithoutRunning verifies Tab still selects the
+// highlighted completion (and does not submit the command).
+func TestTabAcceptsCompletionWithoutRunning(t *testing.T) {
+	u := testUI(t, "scripts:\n  hello:\n    command: echo hi\n")
+	screen := tcell.NewSimulationScreen("")
+	if err := screen.Init(); err != nil {
+		t.Fatal(err)
+	}
+	u.app.SetScreen(screen)
+	go u.refreshLoop()
+	go func() { _ = u.app.Run() }()
+	defer u.app.Stop()
+	time.Sleep(200 * time.Millisecond)
+
+	u.app.QueueEvent(tcell.NewEventKey(tcell.KeyRune, 'e', tcell.ModNone))
+	waitFor(t, 3*time.Second, func() bool {
+		ok := make(chan bool, 1)
+		u.app.QueueUpdateDraw(func() { ok <- u.app.GetFocus() == u.consoleInput })
+		select {
+		case v := <-ok:
+			return v
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+	for _, r := range "lis" {
+		u.app.QueueEvent(tcell.NewEventKey(tcell.KeyRune, r, tcell.ModNone))
+	}
+	waitFor(t, 3*time.Second, func() bool {
+		ok := make(chan bool, 1)
+		u.app.QueueUpdateDraw(func() { ok <- u.consoleInput.GetText() == "lis" })
+		select {
+		case v := <-ok:
+			return v
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+
+	u.app.QueueEvent(tcell.NewEventKey(tcell.KeyTab, 0, tcell.ModNone))
+	completed := false
+	submitted := false
+	waitFor(t, 3*time.Second, func() bool {
+		got := make(chan [2]bool, 1)
+		u.app.QueueUpdateDraw(func() {
+			got <- [2]bool{
+				u.consoleInput.GetText() == "list",
+				strings.Contains(u.consoleLog.GetText(true), "scripts / workflows:"),
+			}
+		})
+		select {
+		case v := <-got:
+			completed, submitted = v[0], v[1]
+			return completed
+		case <-time.After(200 * time.Millisecond):
+			return false
+		}
+	})
+	if !completed {
+		t.Fatal("Tab did not accept the completion")
+	}
+	if submitted {
+		t.Fatal("Tab must not submit the command")
+	}
+}

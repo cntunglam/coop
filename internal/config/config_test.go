@@ -409,3 +409,15 @@ groups:
 		t.Error("fresh should be free")
 	}
 }
+
+func TestParseEmpty(t *testing.T) {
+	for _, in := range []string{"", "\n\n", "# just a comment\n"} {
+		cfg, err := Parse([]byte(in))
+		if err != nil {
+			t.Fatalf("Parse(%q): unexpected error: %v", in, err)
+		}
+		if len(cfg.Scripts) != 0 || len(cfg.Workflows) != 0 || len(cfg.Groups) != 0 {
+			t.Errorf("Parse(%q): expected empty config, got %+v", in, cfg)
+		}
+	}
+}
